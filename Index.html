@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Roc Street Detective — Rochester Explorer</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: rgba(15, 23, 42, 0.92);
+      --card: rgba(30, 41, 59, 0.9);
+      --border: rgba(148, 163, 184, 0.25);
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --accent: #f59e0b;
+      --accent-2: #38bdf8;
+      --success: #22c55e;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 500;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      font-size: 1rem;
+      letter-spacing: 0.2px;
+    }
+
+    .brand span.badge-pill {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .stats-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .stat-chip {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .controls-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.96);
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: transparent;
+    }
+
+    button.active-toggle {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent-2);
+      color: #e0f2fe;
+    }
+
+    #main-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Full-body character marker + nameplate */
+    .detective-marker {
+      background: transparent !important;
+      border: none !important;
+    }
+
+    .detective-pin-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transform: translate(-50%, -88%);
+      pointer-events: none;
+      filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.55));
+    }
+
+    .detective-nameplate {
+      background: rgba(15, 23, 42, 0.94);
+      color: #fef08a;
+      border: 1.5px solid #f59e0b;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+      margin-bottom: 2px;
+    }
+
+    .detective-figure {
+      width: 44px;
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.14s ease;
+    }
+
+    .detective-figure.walking {
+      transform: translateY(-4px) scale(1.06);
+    }
+
+    .detective-shadow {
+      width: 28px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.45);
+      margin-top: -2px;
+    }
+
+    /* Floating mission banner */
+    #mission-banner {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      z-index: 400;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      backdrop-filter: blur(8px);
+    }
+
+    .mission-text {
+      font-size: 0.84rem;
+      line-height: 1.35;
+    }
+
+    .mission-title {
+      font-weight: 800;
+      color: #fbbf24;
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    /* D-Pad controls */
+    #dpad {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      z-index: 420;
+      display: grid;
+      grid-template-columns: 52px 52px 52px;
+      grid-template-rows: 52px 52px 52px;
+      gap: 6px;
+    }
+
+    .dpad-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      font-size: 1.2rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--panel);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+    }
+
+    .dpad-center {
+      background: rgba(15, 23, 42, 0.75);
+      color: var(--accent);
+      font-size: 0.72rem;
+    }
+
+    /* Bottom drawer for profiles & badges */
+    #profile-drawer {
+      position: absolute;
+      bottom: 16px;
+      right: 16px;
+      z-index: 420;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px 12px;
+      width: min(330px, calc(100vw - 200px));
+      max-height: 52dvh;
+      overflow-y: auto;
+      backdrop-filter: blur(8px);
+    }
+
+    @media (max-width: 600px) {
+      #profile-drawer {
+        width: calc(100vw - 24px);
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        max-height: 32dvh;
+      }
+      #dpad {
+        bottom: 196px;
+        left: 12px;
+        grid-template-columns: 46px 46px 46px;
+        grid-template-rows: 46px 46px 46px;
+      }
+      .dpad-btn {
+        width: 46px;
+        height: 46px;
+      }
+    }
+
+    .char-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin: 8px 0;
+    }
+
+    .char-btn {
+      padding: 6px 4px;
+      font-size: 0.74rem;
+      text-align: center;
+      line-height: 1.2;
+    }
+
+    .char-btn.selected {
+      background: rgba(245, 158, 11, 0.24);
+      border-color: var(--accent);
+      color: #fef08a;
+    }
+
+    .emoji-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin: 8px 0;
+    }
+
+    .emoji-pick {
+      padding: 4px 8px;
+      font-size: 0.95rem;
+    }
+
+    .badges-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+
+    .badge-item {
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.16);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #bbf7d0;
+    }
+
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1e293b;
+      color: #fef08a;
+      border: 1px solid #f59e0b;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 800;
+      z-index: 900;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>🕵️ Roc Street Detective</span>
+      <span class="badge-pill">Rochester, NY</span>
+    </div>
+
+    <div class="stats-bar">
+      <div class="stat-chip">🪙 <span id="stat-coins">3</span></div>
+      <div class="stat-chip">⭐ <span id="stat-stars">0</span></div>
+      <div class="stat-chip">🏅 <span id="stat-badges">1</span></div>
+      <div class="stat-chip">🗺️ Clue <span id="stat-mission">1</span>/4</div>
+    </div>
+
+    <div class="controls-top">
+      <button id="btn-satellite" type="button">🛰️ Satellite</button>
+      <button id="btn-streetview" type="button"> street view</button>
+      <button id="btn-sound" class="active-toggle" type="button">🔊 Sound On</button>
+    </div>
+  </header>
+
+  <div id="main-wrap">
+    <div id="map"></div>
+
+    <div id="mission-banner">
+      <div class="mission-text">
+        <span class="mission-title" id="mission-heading">Clue #1: Genesee River &amp; Main</span>
+        <span id="mission-desc">Move toward the golden clue pin on the map to collect stars and coins!</span>
+      </div>
+      <button id="btn-center" class="primary" type="button">Center</button>
+    </div>
+
+    <div id="dpad" aria-label="Movement controls">
+      <div></div>
+      <button class="dpad-btn" data-dir="n" type="button" aria-label="Move North">▲</button>
+      <div></div>
+      <button class="dpad-btn" data-dir="w" type="button" aria-label="Move West">◀</button>
+      <button class="dpad-btn dpad-center" id="btn-scan" type="button">SCAN</button>
+      <button class="dpad-btn" data-dir="e" type="button" aria-label="Move East">▶</button>
+      <div></div>
+      <button class="dpad-btn" data-dir="s" type="button" aria-label="Move South">▼</button>
+      <div></div>
+    </div>
+
+    <aside id="profile-drawer">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong style="font-size:0.86rem;">Player Profile: <span id="active-name">Maya</span></strong>
+        <button id="btn-reset-profile" type="button" style="padding:3px 8px; font-size:0.72rem;">Reset</button>
+      </div>
+
+      <div class="char-grid" id="char-grid"></div>
+
+      <div style="font-size:0.74rem; color:var(--muted); margin-top:4px;">Character Badge Flair:</div>
+      <div class="emoji-row" id="emoji-row"></div>
+
+      <div style="font-size:0.74rem; color:var(--muted); margin-top:4px;">Earned Badges:</div>
+      <div class="badges-list" id="badges-list"></div>
+    </aside>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <script>
+    const STORAGE_KEY = "roc_street_detective_profiles_v1";
+
+    const CHARACTERS = [
+      { id: "maya", name: "Maya", shirt: "#f59e0b", pants: "#1e3a8a", skin: "#8d5524", emoji: "🕵️‍♀️" },
+      { id: "roc_scout", name: "Roc Scout", shirt: "#10b981", pants: "#1f2937", skin: "#c68642", emoji: "🧭" },
+      { id: "leo", name: "Leo", shirt: "#3b82f6", pants: "#0f172a", skin: "#f1c27d", emoji: "🔎" },
+      { id: "zuri", name: "Zuri", shirt: "#ec4899", pants: "#312e81", skin: "#6f4e37", emoji: "⚡" },
+      { id: "kai", name: "Kai", shirt: "#8b5cf6", pants: "#1e293b", skin: "#e0ac69", emoji: "🎧" },
+      { id: "nova", name: "Nova", shirt: "#ef4444", pants: "#111827", skin: "#d99b66", emoji: "🌟" },
+      { id: "theo", name: "Theo", shirt: "#14b8a6", pants: "#1e3a8a", skin: "#8d5524", emoji: "🚲" },
+      { id: "aria", name: "Aria", shirt: "#eab308", pants: "#334155", skin: "#ffdbac", emoji: "📸" }
+    ];
+
+    const EMOJI_CHOICES = ["🕵️", "🧭", "🔎", "⚡", "🌟", "🚲", "📸", "🏆"];
+
+    const CLUES = [
+      {
+        title: "Clue #1: Main St & Genesee River",
+        desc: "Head near downtown Main Street & the Genesee River in Rochester to claim Clue #1.",
+        lat: 43.1566,
+        lng: -77.6088,
+        badge: "Downtown Sleuth"
+      },
+      {
+        title: "Clue #2: Highland Park Trail",
+        desc: "Walk south toward Highland Park in Rochester to uncover Clue #2.",
+        lat: 43.1335,
+        lng: -77.6054,
+        badge: "Park Ranger"
+      },
+      {
+        title: "Clue #3: 19th Ward & Genesee St",
+        desc: "Explore the 19th Ward / Genesee Street corridor to find Clue #3.",
+        lat: 43.1382,
+        lng: -77.6385,
+        badge: "19th Ward Tracker"
+      },
+      {
+        title: "Clue #4: Monroe Ave & Goodman",
+        desc: "Head east toward Monroe Ave & Goodman St to complete the case!",
+        lat: 43.1462,
+        lng: -77.5905,
+        badge: "Master Roc Detective"
+      }
+    ];
+
+    function defaultProfile(charObj) {
+      return {
+        charId: charObj.id,
+        emoji: charObj.emoji,
+        coins: 3,
+        stars: 0,
+        missionIndex: 0,
+        badges: ["Rookie Detective"],
+        lat: 43.1525,
+        lng: -77.6145
+      };
+    }
+
+    function loadAllProfiles() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        CHARACTERS.forEach((c) => {
+          if (!parsed[c.id]) {
+            parsed[c.id] = defaultProfile(c);
+          }
+        });
+        return parsed;
+      } catch (e) {
+        const fallback = {};
+        CHARACTERS.forEach((c) => {
+          fallback[c.id] = defaultProfile(c);
+        });
+        return fallback;
+      }
+    }
+
+    let profiles = loadAllProfiles();
+    let currentCharId = CHARACTERS[0].id;
+    let soundEnabled = true;
+    let satelliteOn = false;
+    let audioCtx = null;
+
+    function getActiveProfile() {
+      return profiles[currentCharId];
+    }
+
+    function saveProfiles() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles));
+      } catch (e) {
+        // Ignore storage quota errors
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function playTone(freq, duration = 0.08, type = "triangle") {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new Ctx();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {
+        // Audio blocked or unsupported
+      }
+    }
+
+    // Initialize Leaflet Map
+    const startP = getActiveProfile();
+    const map = L.map("map", { zoomControl: true }).setView([startP.lat, startP.lng], 14);
+
+    const osmLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap"
+    });
+
+    const esriLayer = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      {
+        maxZoom: 19,
+        attribution: "Tiles &copy; Esri"
+      }
+    );
+
+    osmLayer.addTo(map);
+
+    function buildFullBodySvg(charObj, flairEmoji) {
+      return `
+        <div class="detective-pin-wrap">
+          <div class="detective-nameplate">${flairEmoji} ${charObj.name}</div>
+          <div class="detective-figure" id="detective-fig">
+            <svg width="42" height="56" viewBox="0 0 42 56" xmlns="http://www.w3.org/2000/svg">
+              <!-- Hat -->
+              <ellipse cx="21" cy="11" rx="13" ry="3.5" fill="#78350f"/>
+              <path d="M12 11 C13 4, 29 4, 30 11 Z" fill="#92400e"/>
+              <!-- Head -->
+              <circle cx="21" cy="16" r="6.5" fill="${charObj.skin}"/>
+              <!-- Eyes -->
+              <circle cx="18.8" cy="15.5" r="1.1" fill="#0f172a"/>
+              <circle cx="23.2" cy="15.5" r="1.1" fill="#0f172a"/>
+              <!-- Jacket / Torso -->
+              <rect x="13" y="23" width="16" height="15" rx="4" fill="${charObj.shirt}"/>
+              <!-- Arms -->
+              <rect x="8" y="24" width="4.5" height="12" rx="2" fill="${charObj.shirt}"/>
+              <rect x="29.5" y="24" width="4.5" height="12" rx="2" fill="${charObj.shirt}"/>
+              <!-- Legs -->
+              <rect x="14.5" y="38" width="5" height="13" rx="2" fill="${charObj.pants}"/>
+              <rect x="22.5" y="38" width="5" height="13" rx="2" fill="${charObj.pants}"/>
+              <!-- Shoes -->
+              <ellipse cx="17" cy="52" rx="3.5" ry="2" fill="#090d16"/>
+              <ellipse cx="25" cy="52" rx="3.5" ry="2" fill="#090d16"/>
+            </svg>
+          </div>
+          <div class="detective-shadow"></div>
+        </div>
+      `;
+    }
+
+    const playerMarker = L.marker([startP.lat, startP.lng], {
+      icon: L.divIcon({
+        className: "detective-marker",
+        html: buildFullBodySvg(CHARACTERS[0], startP.emoji),
+        iconSize: [0, 0]
+      })
+    }).addTo(map);
+
+    const clueMarker = L.circleMarker([CLUES[0].lat, CLUES[0].lng], {
+      radius: 12,
+      color: "#fef08a",
+      weight: 3,
+      fillColor: "#f59e0b",
+      fillOpacity: 0.9
+    }).addTo(map);
+
+    function distanceMeters(lat1, lng1, lat2, lng2) {
+      const toRad = (v) => (v * Math.PI) / 180;
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function checkClueProximity() {
+      const p = getActiveProfile();
+      const clue = CLUES[p.missionIndex % CLUES.length];
+      clueMarker.setLatLng([clue.lat, clue.lng]);
+
+      const dist = distanceMeters(p.lat, p.lng, clue.lat, clue.lng);
+      if (dist <= 180) {
+        p.stars += 1;
+        p.coins += 2;
+        if (!p.badges.includes(clue.badge)) {
+          p.badges.push(clue.badge);
+        }
+        p.missionIndex = (p.missionIndex + 1) % CLUES.length;
+        saveProfiles();
+        playTone(660, 0.14, "sine");
+        setTimeout(() => playTone(880, 0.18, "triangle"), 110);
+        showToast(`⭐ Found ${clue.badge}! +2 Coins & +1 Star`);
+      }
+    }
+
+    function renderUI() {
+      const p = getActiveProfile();
+      const charObj = CHARACTERS.find((c) => c.id === currentCharId) || CHARACTERS[0];
+      const clue = CLUES[p.missionIndex % CLUES.length];
+
+      document.getElementById("stat-coins").textContent = p.coins;
+      document.getElementById("stat-stars").textContent = p.stars;
+      document.getElementById("stat-badges").textContent = p.badges.length;
+      document.getElementById("stat-mission").textContent = (p.missionIndex % CLUES.length) + 1;
+
+      document.getElementById("active-name").textContent = charObj.name;
+      document.getElementById("mission-heading").textContent = clue.title;
+      document.getElementById("mission-desc").textContent = clue.desc;
+
+      playerMarker.setLatLng([p.lat, p.lng]);
+      playerMarker.setIcon(
+        L.divIcon({
+          className: "detective-marker",
+          html: buildFullBodySvg(charObj, p.emoji),
+          iconSize: [0, 0]
+        })
+      );
+      clueMarker.setLatLng([clue.lat, clue.lng]);
+
+      // Character buttons
+      const grid = document.getElementById("char-grid");
+      grid.innerHTML = "";
+      CHARACTERS.forEach((c) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "char-btn" + (c.id === currentCharId ? " selected" : "");
+        btn.textContent = `${c.emoji} ${c.name}`;
+        btn.addEventListener("click", () => {
+          currentCharId = c.id;
+          const nextP = getActiveProfile();
+          map.panTo([nextP.lat, nextP.lng]);
+          playTone(520, 0.07, "sine");
+          renderUI();
+        });
+        grid.appendChild(btn);
+      });
+
+      // Emoji flair buttons
+      const emojiRow = document.getElementById("emoji-row");
+      emojiRow.innerHTML = "";
+      EMOJI_CHOICES.forEach((em) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "emoji-pick" + (p.emoji === em ? " active-toggle" : "");
+        b.textContent = em;
+        b.addEventListener("click", () => {
+          p.emoji = em;
+          saveProfiles();
+          playTone(600, 0.06, "triangle");
+          renderUI();
+        });
+        emojiRow.appendChild(b);
+      });
+
+      // Badges list
+      const badgesEl = document.getElementById("badges-list");
+      badgesEl.innerHTML = "";
+      p.badges.forEach((bd) => {
+        const tag = document.createElement("span");
+        tag.className = "badge-item";
+        tag.textContent = `🏅 ${bd}`;
+        badgesEl.appendChild(tag);
+      });
+    }
+
+    function movePlayer(dir) {
+      const p = getActiveProfile();
+      const step = 0.0014;
+      if (dir === "n") p.lat += step;
+      if (dir === "s") p.lat -= step;
+      if (dir === "e") p.lng += step * 1.25;
+      if (dir === "w") p.lng -= step * 1.25;
+
+      // Occasional coin pickup while exploring streets
+      if (Math.random() < 0.25) {
+        p.coins += 1;
+        showToast("🪙 +1 Street Coin!");
+      }
+
+      saveProfiles();
+      playTone(340 + Math.random() * 90, 0.06, "triangle");
+      checkClueProximity();
+      renderUI();
+      map.panTo([p.lat, p.lng], { animate: true, duration: 0.15 });
+
+      const fig = document.getElementById("detective-fig");
+      if (fig) {
+        fig.classList.add("walking");
+        setTimeout(() => fig.classList.remove("walking"), 150);
+      }
+    }
+
+    document.querySelectorAll(".dpad-btn[data-dir]").forEach((btn) => {
+      btn.addEventListener("click", () => movePlayer(btn.dataset.dir));
+    });
+
+    document.getElementById("btn-scan").addEventListener("click", () => {
+      const p = getActiveProfile();
+      const clue = CLUES[p.missionIndex % CLUES.length];
+      const meters = Math.round(distanceMeters(p.lat, p.lng, clue.lat, clue.lng));
+      playTone(720, 0.1, "sine");
+      showToast(`📡 Clue is ~${meters}m away`);
+    });
+
+    document.getElementById("btn-center").addEventListener("click", () => {
+      const p = getActiveProfile();
+      map.setView([p.lat, p.lng], 15);
+      playTone(480, 0.07, "sine");
+    });
+
+    document.getElementById("btn-satellite").addEventListener("click", (e) => {
+      satelliteOn = !satelliteOn;
+      if (satelliteOn) {
+        map.removeLayer(osmLayer);
+        esriLayer.addTo(map);
+        e.currentTarget.classList.add("active-toggle");
+        e.currentTarget.textContent = "🗺️ Street Map";
+      } else {
+        map.removeLayer(esriLayer);
+        osmLayer.addTo(map);
+        e.currentTarget.classList.remove("active-toggle");
+        e.currentTarget.textContent = "🛰️ Satellite";
+      }
+    });
+
+    document.getElementById("btn-streetview").addEventListener("click", () => {
+      const p = getActiveProfile();
+      const url = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+      window.open(url, "_blank", "noopener,noreferrer");
+    });
+
+    document.getElementById("btn-sound").addEventListener("click", (e) => {
+      soundEnabled = !soundEnabled;
+      e.currentTarget.classList.toggle("active-toggle", soundEnabled);
+      e.currentTarget.textContent = soundEnabled ? "🔊 Sound On" : "🔇 Sound Off";
+    });
+
+    document.getElementById("btn-reset-profile").addEventListener("click", () => {
+      const charObj = CHARACTERS.find((c) => c.id === currentCharId) || CHARACTERS[0];
+      profiles[currentCharId] = defaultProfile(charObj);
+      saveProfiles();
+      playTone(300, 0.12, "sawtooth");
+      showToast(`Reset ${charObj.name}'s profile`);
+      renderUI();
+    });
+
+    renderUI();
+  </script>
+</body>
+</html>
